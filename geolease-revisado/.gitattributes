@@ -1,6 +1,0 @@
-# Guarda os arquivos de texto com quebra de linha LF no repositório,
-# mesmo quando o commit é feito no Windows.
-* text=auto
-
-# O build.sh roda no Linux do Render: precisa ter LF também na pasta local.
-*.sh text eol=lf
