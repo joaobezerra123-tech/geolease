@@ -31,6 +31,8 @@ O GeoLease substitui as planilhas de arrendamento por uma base única em Postgre
 | RN03 | O fim da vigência não pode ser anterior ao início |
 | RN04 | Busca sem resultado mostra mensagem orientando a revisar o filtro |
 | RN05 | Valores lançados são maiores que zero; o total é a soma exata do que está gravado |
+| RN06 | O CPF do arrendante precisa ser válido (dígitos verificadores) e é gravado como 000.000.000-00 |
+| RN07 | A competência de um lançamento precisa estar dentro da vigência do contrato |
 
 Além disso, um contrato não pode ter dois valores lançados para o mesmo mês.
 
@@ -38,7 +40,7 @@ Além disso, um contrato não pode ter dois valores lançados para o mesmo mês.
 
 | Camada | Tecnologia |
 | --- | --- |
-| Linguagem | Python 3.12 |
+| Linguagem | Python 3.12 ou superior |
 | Framework web | Django 5 (Models, Class-Based Views, Templates, autenticação nativa) |
 | Banco de dados | PostgreSQL (driver psycopg 3) |
 | Interface | Templates HTML com Bootstrap 5 |
@@ -47,13 +49,13 @@ Além disso, um contrato não pode ter dois valores lançados para o mesmo mês.
 
 ## Matriz de rastreabilidade
 
-| RF | Caso de uso | App | Model | View | Template | URL |
-| --- | --- | --- | --- | --- | --- | --- |
-| RF01 Autenticar usuário | Pré-condição | django.contrib.auth | User | LoginView / LogoutView | registration/login.html | `/login/`, `/logout/` |
-| RF02 Cadastrar contrato | UC01 | contratos | Contrato | ContratoCreateView | contrato_form.html | `/contratos/novo/` |
-| RF03 Lançar valor | UC01 | contratos | Lancamento | LancamentoCreateView | lancamento_form.html | `/contratos/<pk>/lancamentos/novo/` |
-| RF04 Consultar e filtrar contratos | UC02 | contratos | Contrato | ContratoListView | contrato_list.html | `/contratos/` |
-| RF05 Detalhar contrato com valores e total | UC02 | contratos | Contrato, Lancamento | ContratoDetailView | contrato_detail.html | `/contratos/<pk>/` |
+| RF | Caso de uso | App | Model | View | Template | URL | Doc |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| RF01 Autenticar usuário | Pré-condição | django.contrib.auth | User | LoginView / LogoutView | registration/login.html | `/login/`, `/logout/` | [autenticacao.md](docs/autenticacao.md) |
+| RF02 Cadastrar contrato | UC01 | contratos | Contrato | ContratoCreateView | contrato_form.html | `/contratos/novo/` | [cadastro_contrato.md](docs/cadastro_contrato.md) |
+| RF03 Lançar valor | UC01 | contratos | Lancamento | LancamentoCreateView | lancamento_form.html | `/contratos/<pk>/lancamentos/novo/` | [lancamento_valor.md](docs/lancamento_valor.md) |
+| RF04 Consultar e filtrar contratos | UC02 | contratos | Contrato | ContratoListView | contrato_list.html | `/contratos/` | [listagem_contrato.md](docs/listagem_contrato.md) |
+| RF05 Detalhar contrato com valores e total | UC02 | contratos | Contrato, Lancamento | ContratoDetailView | contrato_detail.html | `/contratos/<pk>/` | [detalhe_contrato.md](docs/detalhe_contrato.md) |
 
 ## Estrutura do projeto
 
@@ -64,12 +66,14 @@ geolease/
 │   ├── migrations/         # criação das tabelas no PostgreSQL
 │   ├── models.py           # Contrato, Lancamento (persistência)
 │   ├── forms.py            # ContratoForm, LancamentoForm
+│   ├── validadores.py      # validação e formatação do CPF
 │   ├── servicos.py         # filtrar_contratos, resumo_financeiro (estruturas de dados)
 │   ├── views.py            # views com tratamento de exceções
 │   ├── urls.py
 │   ├── admin.py
-│   └── tests.py            # 15 testes dos critérios de aceitação
-├── templates/              # base.html, registration/login.html, contratos/*.html
+│   └── tests.py            # 22 testes dos critérios de aceitação e regras
+├── docs/                   # um arquivo por requisito funcional (coluna "Doc" da matriz)
+├── templates/              # base.html, 404.html, 500.html, registration/, contratos/
 ├── build.sh                # build do deploy no Render
 ├── requirements.txt
 └── .env.example            # modelo do arquivo .env
@@ -79,11 +83,11 @@ geolease/
 
 | Requisito | Onde está |
 | --- | --- |
-| Estrutura de dados | `contratos/servicos.py`: QuerySet filtrado, lista de lançamentos e dicionário de resumo, com docstrings que explicam o motivo da escolha e o papel de cada estrutura |
+| Estrutura de dados | `contratos/servicos.py` (QuerySet filtrado, lista de lançamentos e dicionário de resumo) e `contratos/validadores.py` (lista de dígitos do CPF), com docstrings que explicam o motivo da escolha e o papel de cada estrutura |
 | Classes | Models `Contrato` e `Lancamento`, Forms e Class-Based Views |
 | Persistência | ORM do Django sobre PostgreSQL, com migrações |
-| Modularização | App `contratos` separado em models, forms, servicos, views, urls, admin e templates |
-| Tratamento de exceções | `ValidationError` (datas e valor), `IntegrityError` (código ou competência repetidos) e `Http404` (contrato inexistente), com docstrings que explicam como cada uma é ativada e tratada (`models.py` e `views.py`) |
+| Modularização | App `contratos` separado em models, forms, validadores, servicos, views, urls, admin e templates |
+| Tratamento de exceções | `ValidationError` (datas, valor, CPF e competência), `IntegrityError` (código ou competência repetidos) e `Http404` (contrato inexistente), com docstrings que explicam como cada uma é ativada e tratada (`models.py`, `validadores.py` e `views.py`) |
 | Interface | `templates/` |
 
 ## Como rodar localmente
@@ -140,7 +144,7 @@ Pré-requisitos: Python 3.10 ou mais novo, PostgreSQL e Git.
    python manage.py test
    ```
 
-   Resultado esperado: `Ran 15 tests ... OK`. O usuário do banco precisa ter permissão para criar bancos (`CREATEDB`), porque o Django cria um banco temporário de teste.
+   Resultado esperado: `Ran 22 tests ... OK`. O usuário do banco precisa ter permissão para criar bancos (`CREATEDB`), porque o Django cria um banco temporário de teste.
 
 7. **Subir o servidor**
 

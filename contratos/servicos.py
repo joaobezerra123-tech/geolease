@@ -4,12 +4,14 @@ Regras de consulta do GeoLease (UC02), separadas das views para manter a modular
 As views só chamam estas funções; assim a lógica de busca e de soma fica
 em um lugar só e pode ser testada sem passar pela interface.
 """
+import re
 from decimal import Decimal
 
 from django.db.models import DecimalField, Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
 
 from .models import Contrato
+from .validadores import formatar_cpf
 
 
 def filtrar_contratos(contratos: QuerySet, termo: str) -> QuerySet:
@@ -24,13 +26,17 @@ def filtrar_contratos(contratos: QuerySet, termo: str) -> QuerySet:
       pagina e mostra na tabela da Tela 2.
 
     Se o termo vier vazio, devolve a lista completa (cenário alternativo A1).
+    Um CPF completo é encontrado com ou sem pontuação: "12345678909" acha o
+    contrato gravado como "123.456.789-09".
     """
     termo = (termo or "").strip()
     if not termo:
         return contratos
-    return contratos.filter(
-        Q(codigo__icontains=termo) | Q(arrendante__icontains=termo) | Q(cpf__icontains=termo)
-    )
+    filtro = Q(codigo__icontains=termo) | Q(arrendante__icontains=termo) | Q(cpf__icontains=termo)
+    digitos = re.sub(r"\D", "", termo)
+    if len(digitos) == 11:
+        filtro |= Q(cpf=formatar_cpf(digitos)) | Q(cpf=digitos)
+    return contratos.filter(filtro)
 
 
 def resumo_financeiro(contrato: Contrato) -> dict:

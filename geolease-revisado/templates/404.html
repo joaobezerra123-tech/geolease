@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block titulo %}Página não encontrada{% endblock %}
+{% block conteudo %}
+<div class="text-center py-5">
+  <h1 class="display-6">Página não encontrada</h1>
+  <p class="text-muted">O contrato ou a página que você procurou não existe.</p>
+  <a href="{% url 'contratos:lista' %}" class="btn btn-primary">Voltar à lista de contratos</a>
+</div>
+{% endblock %}

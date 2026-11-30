@@ -29,6 +29,7 @@ class Contrato(models.Model):
         error_messages={"unique": "Já existe um contrato com este código."},
     )
     arrendante = models.CharField("arrendante", max_length=150)
+    # O formato é conferido aqui; os dígitos verificadores, em validadores.py (RN06).
     cpf = models.CharField("CPF", max_length=14, validators=[validar_cpf])
     imovel = models.CharField("imóvel", max_length=150)
     data_inicio = models.DateField("início da vigência")
@@ -100,3 +101,37 @@ class Lancamento(models.Model):
 
     def __str__(self):
         return f"{self.contrato.codigo} – {self.competencia:%m/%Y} – R$ {self.valor}"
+
+    def clean(self):
+        """
+        Confere se a competência cai dentro da vigência do contrato (RN07).
+
+        A comparação é feita por mês: um contrato de 15/03/2026 a 10/02/2028
+        aceita competências de 03/2026 a 02/2028.
+
+        Tratamento de exceção:
+        - Como é ativada: se a competência for anterior ao mês de início ou
+          posterior ao mês de fim da vigência, este método lança ValidationError
+          ligada ao campo competencia.
+        - Como é tratada: o LancamentoForm chama clean() durante form.is_valid();
+          a LancamentoCreateView recebe o formulário inválido e mostra a mensagem
+          embaixo do campo "Competência". Nada é gravado.
+
+        getattr(..., None) evita erro quando o lançamento ainda não tem contrato
+        (por exemplo, ao cadastrar pelo painel /admin/).
+        """
+        super().clean()
+        contrato = getattr(self, "contrato", None)
+        if not (contrato and contrato.data_inicio and contrato.data_fim and self.competencia):
+            return
+        primeiro_mes = contrato.data_inicio.replace(day=1)
+        ultimo_mes = contrato.data_fim.replace(day=1)
+        if not primeiro_mes <= self.competencia.replace(day=1) <= ultimo_mes:
+            raise ValidationError(
+                {
+                    "competencia": (
+                        f"A competência deve estar dentro da vigência do contrato "
+                        f"({primeiro_mes:%m/%Y} a {ultimo_mes:%m/%Y})."
+                    )
+                }
+            )

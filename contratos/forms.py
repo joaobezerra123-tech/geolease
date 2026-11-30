@@ -2,6 +2,7 @@
 from django import forms
 
 from .models import Contrato, Lancamento
+from .validadores import normalizar_cpf
 
 
 class BootstrapMixin:
@@ -25,6 +26,10 @@ class ContratoForm(BootstrapMixin, forms.ModelForm):
             "data_inicio": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "data_fim": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         }
+
+    def clean_cpf(self):
+        """Valida os dígitos verificadores e grava o CPF sempre como 000.000.000-00 (RN06)."""
+        return normalizar_cpf(self.cleaned_data["cpf"])
 
 
 class LancamentoForm(BootstrapMixin, forms.ModelForm):

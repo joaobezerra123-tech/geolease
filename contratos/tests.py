@@ -1,17 +1,20 @@
 """
 Testes automáticos do GeoLease. Rodar com:  python manage.py test
 
-Cada teste confere um critério de aceitação das estórias EU01 a EU05.
+Cada teste confere um critério de aceitação das estórias EU01 a EU05
+ou uma regra de negócio (RN01 a RN07).
 """
 from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from .models import Contrato, Lancamento
 from .servicos import resumo_financeiro
+from .validadores import normalizar_cpf
 
 
 class BaseTeste(TestCase):
@@ -21,7 +24,7 @@ class BaseTeste(TestCase):
         self.contrato = Contrato.objects.create(
             codigo="C-001",
             arrendante="Maria Souza",
-            cpf="123.456.789-00",
+            cpf="123.456.789-09",
             imovel="Sítio Boa Vista",
             data_inicio=date(2026, 1, 1),
             data_fim=date(2028, 12, 31),
@@ -76,6 +79,15 @@ class CadastroContratoTeste(BaseTeste):
         self.assertContains(resposta, "Já existe um contrato com este código.")
         self.assertEqual(Contrato.objects.filter(codigo="C-001").count(), 1)
 
+    def test_rejeita_cpf_invalido(self):
+        resposta = self.client.post(reverse("contratos:novo"), self.dados_contrato(cpf="111.222.333-44"))
+        self.assertContains(resposta, "os dígitos verificadores não conferem")
+        self.assertFalse(Contrato.objects.filter(codigo="C-002").exists())
+
+    def test_cpf_e_gravado_formatado(self):
+        self.client.post(reverse("contratos:novo"), self.dados_contrato(cpf="98765432100"))
+        self.assertEqual(Contrato.objects.get(codigo="C-002").cpf, "987.654.321-00")
+
     def test_rejeita_fim_antes_do_inicio(self):
         resposta = self.client.post(
             reverse("contratos:novo"),
@@ -109,6 +121,11 @@ class LancamentoTeste(BaseTeste):
         self.assertContains(resposta, "já tem um valor lançado para essa competência")
         self.assertEqual(Lancamento.objects.count(), 1)
 
+    def test_rejeita_competencia_fora_da_vigencia(self):
+        resposta = self.client.post(self.url(), {"valor": "100.00", "competencia": "2025-12"})
+        self.assertContains(resposta, "dentro da vigência do contrato")
+        self.assertFalse(Lancamento.objects.exists())
+
     def test_contrato_inexistente_da_404(self):
         resposta = self.client.get(reverse("contratos:lancar", kwargs={"pk": 9999}))
         self.assertEqual(resposta.status_code, 404)
@@ -127,6 +144,10 @@ class ConsultaTeste(BaseTeste):
         resposta = self.client.get(reverse("contratos:lista"), {"q": "inexistente"})
         self.assertContains(resposta, "Nenhum contrato encontrado. Revise o filtro.")
 
+    def test_busca_por_cpf_sem_pontuacao(self):
+        resposta = self.client.get(reverse("contratos:lista"), {"q": "12345678909"})
+        self.assertContains(resposta, "C-001")
+
     def test_resumo_soma_os_valores(self):
         Lancamento.objects.create(contrato=self.contrato, valor=Decimal("100.00"), competencia=date(2026, 1, 1))
         Lancamento.objects.create(contrato=self.contrato, valor=Decimal("250.50"), competencia=date(2026, 2, 1))
@@ -140,3 +161,18 @@ class ConsultaTeste(BaseTeste):
     def test_detalhe_inexistente_da_404(self):
         resposta = self.client.get(reverse("contratos:detalhe", kwargs={"pk": 9999}))
         self.assertEqual(resposta.status_code, 404)
+
+
+class ValidadorCpfTeste(SimpleTestCase):
+    """RN06 — teste da função, sem banco de dados"""
+
+    def test_aceita_cpf_valido_e_formata(self):
+        self.assertEqual(normalizar_cpf("12345678909"), "123.456.789-09")
+
+    def test_rejeita_digitos_repetidos(self):
+        with self.assertRaises(ValidationError):
+            normalizar_cpf("111.111.111-11")
+
+    def test_rejeita_tamanho_errado(self):
+        with self.assertRaises(ValidationError):
+            normalizar_cpf("123.456.789")
